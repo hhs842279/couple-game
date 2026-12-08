@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>같은 그림 찾기</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+    background: linear-gradient(160deg, #fff1f5 0%, #f3f0ff 50%, #e8f8ff 100%);
+    color: #37305c;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+    padding: 16px;
+  }
+  main {
+    width: 100%;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  h1 { text-align: center; font-size: 1.8rem; letter-spacing: -0.02em; }
+  .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .level {
+    border: 2px solid #d9d2ff;
+    border-radius: 16px;
+    padding: 10px 4px;
+    background: #fff;
+    color: #6c5ce7;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .level small { display: block; font-weight: 400; opacity: 0.8; }
+  .level[aria-pressed="true"] { background: #6c5ce7; border-color: #6c5ce7; color: #fff; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat {
+    background: #fff;
+    border-radius: 18px;
+    padding: 10px;
+    text-align: center;
+    box-shadow: 0 6px 18px rgba(110, 90, 180, 0.12);
+  }
+  .stat span { display: block; font-size: 0.85rem; color: #8a83ad; }
+  .stat strong { font-size: 1.6rem; color: #6c5ce7; }
+
+  .board {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(4, minmax(100px, 1fr));
+    gap: 12px;
+    max-height: 760px;
+  }
+  .card {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    perspective: 800px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: 22px;
+  }
+  .card:focus-visible { outline: 4px solid #6c5ce7; outline-offset: 2px; }
+  .inner {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.4s ease;
+  }
+  .face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 22px;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    box-shadow: 0 8px 20px rgba(110, 90, 180, 0.2);
+  }
+  .back {
+    background: linear-gradient(135deg, #ff8fb1, #8b7cf6);
+    color: #fff;
+    font-size: 2.6rem;
+    font-weight: 800;
+    border: 4px solid rgba(255, 255, 255, 0.7);
+  }
+  .front {
+    background: #fff;
+    font-size: clamp(3.2rem, 15vw, 5rem);
+    transform: rotateY(180deg);
+    border: 4px solid #d9d2ff;
+  }
+  .card.open .inner { transform: rotateY(180deg); }
+  .card.matched { cursor: default; }
+  .card.matched .front { background: #e7fbf1; border-color: #5fd6a0; }
+
+  .btn {
+    border: 0;
+    border-radius: 999px;
+    padding: 16px 24px;
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, #6c5ce7, #a66cff);
+    box-shadow: 0 8px 18px rgba(108, 92, 231, 0.35);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .btn:active { transform: scale(0.97); }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(55, 48, 92, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  .modal {
+    background: #fff;
+    border-radius: 28px;
+    padding: 32px 24px;
+    width: 100%;
+    max-width: 360px;
+    text-align: center;
+    animation: pop 0.4s ease;
+  }
+  .modal .party { font-size: 4rem; }
+  .modal h2 { margin: 8px 0; font-size: 1.7rem; }
+  .modal p { margin-bottom: 22px; color: #6f688f; line-height: 1.6; }
+  .modal .btn { width: 100%; }
+  @keyframes pop { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* 보통: 3열×4줄, 어려움: 4열×4줄 */
+  .board[data-level="normal"] { grid-template-columns: repeat(3, 1fr); }
+  .board[data-level="normal"] .front { font-size: clamp(2.6rem, 12vw, 4.5rem); }
+  .board[data-level="hard"] { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .board[data-level="hard"] .front { font-size: clamp(2rem, 10vw, 4rem); }
+  .board[data-level="hard"] .back { font-size: 2rem; }
+  .board[data-level="hard"] .card,
+  .board[data-level="hard"] .face { border-radius: 16px; }
+
+  @media (min-width: 600px) {
+    .board,
+    .board[data-level] {
+      flex: none;
+      max-height: none;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: none;
+      grid-auto-rows: 190px;
+    }
+    .board[data-level="normal"] { grid-auto-rows: 160px; }
+    .board[data-level="hard"] { grid-auto-rows: 135px; }
+    main { justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .inner { transition: none; }
+    .modal { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>🌷 같은 그림 찾기 🍓</h1>
+
+  <div class="levels" role="group" aria-label="난이도 선택">
+    <button class="level" type="button" data-level="easy" aria-pressed="true">쉬움<small>8장</small></button>
+    <button class="level" type="button" data-level="normal" aria-pressed="false">보통<small>12장</small></button>
+    <button class="level" type="button" data-level="hard" aria-pressed="false">어려움<small>16장</small></button>
+  </div>
+
+  <div class="stats" aria-live="polite">
+    <div class="stat"><span>시도 횟수</span><strong id="tries">0</strong></div>
+    <div class="stat"><span>찾은 그림</span><strong id="found">0 / 4</strong></div>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <button class="btn" id="restart" type="button">🔄 다시 시작</button>
+</main>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <div class="party">🎉</div>
+    <h2 id="winTitle">축하합니다!</h2>
+    <p id="winText"></p>
+    <button class="btn" id="again" type="button">다시 하기</button>
+  </div>
+</div>
+
+<script>
+  const GROUPS = [
+    ["🌸", "🌻", "🌷", "🌹"],   // 꽃
+    ["🍓", "🍎", "🍇", "🍉"],   // 과일
+    ["🐶", "🐱", "🐰", "🐼"]    // 동물
+  ];
+  const LEVELS = { easy: 4, normal: 6, hard: 8 };   // 난이도별 그림 쌍 수
+  let level = "easy";
+  let PAIRS = LEVELS[level];
+
+  const board = document.getElementById("board");
+  const overlay = document.getElementById("overlay");
+  let opened, tries, found, locked, timer;
+
+  function shuffle(list) {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // 꽃, 과일, 동물에서 하나씩 뽑고, 나머지 하나는 남은 그림 중에서 뽑기
+  function pickPictures() {
+    const groups = GROUPS.map(shuffle);
+    const picked = groups.map(g => g[0]);
+    const rest = shuffle(groups.flatMap(g => g.slice(1)));
+    return picked.concat(rest.slice(0, PAIRS - picked.length));
+  }
+
+  function updateStats() {
+    document.getElementById("tries").textContent = tries;
+    document.getElementById("found").textContent = found + " / " + PAIRS;
+  }
+
+  function startGame() {
+    clearTimeout(timer);   // 이전 게임의 예약 동작 취소
+    opened = [];
+    tries = 0;
+    found = 0;
+    locked = false;
+    PAIRS = LEVELS[level];
+    board.dataset.level = level;
+    overlay.hidden = true;
+    board.innerHTML = "";
+    updateStats();
+
+    const pictures = pickPictures();
+    shuffle(pictures.concat(pictures)).forEach((emoji, i) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "card";
+      card.dataset.emoji = emoji;
+      card.dataset.number = i + 1;
+      card.setAttribute("aria-label", (i + 1) + "번 카드, 뒤집힌 상태");
+      card.innerHTML =
+        '<span class="inner">' +
+          '<span class="face back" aria-hidden="true">?</span>' +
+          '<span class="face front" aria-hidden="true">' + emoji + '</span>' +
+        '</span>';
+      card.addEventListener("click", () => flip(card));
+      board.appendChild(card);
+    });
+  }
+
+  function setOpen(card, isOpen) {
+    card.classList.toggle("open", isOpen);
+    card.setAttribute("aria-label",
+      card.dataset.number + "번 카드, " + (isOpen ? card.dataset.emoji : "뒤집힌 상태"));
+  }
+
+  function flip(card) {
+    if (locked || card.classList.contains("open")) return;
+
+    setOpen(card, true);
+    opened.push(card);
+    if (opened.length < 2) return;
+
+    tries++;
+    const [a, b] = opened;
+
+    if (a.dataset.emoji === b.dataset.emoji) {
+      a.classList.add("matched");
+      b.classList.add("matched");
+      opened = [];
+      found++;
+      updateStats();
+      if (found === PAIRS) {
+        timer = setTimeout(showWin, 600);
+      }
+    } else {
+      updateStats();
+      locked = true;
+      timer = setTimeout(() => {
+        setOpen(a, false);
+        setOpen(b, false);
+        opened = [];
+        locked = false;
+      }, 1000);
+    }
+  }
+
+  function showWin() {
+    document.getElementById("winText").innerHTML =
+      "모든 그림을 찾았어요!<br>총 <b>" + tries + "번</b> 만에 성공했습니다.";
+    overlay.hidden = false;
+    document.getElementById("again").focus();
+  }
+
+  const levelButtons = document.querySelectorAll(".level");
+  levelButtons.forEach(button => {
+    button.addEventListener("click", () => {
+      level = button.dataset.level;
+      levelButtons.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+      startGame();   // 난이도를 바꾸면 새 게임 시작
+    });
+  });
+
+  document.getElementById("restart").addEventListener("click", startGame);
+  document.getElementById("again").addEventListener("click", startGame);
+  startGame();
+</script>
+</body>
+</html>
